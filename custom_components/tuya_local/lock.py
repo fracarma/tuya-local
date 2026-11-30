@@ -5,7 +5,7 @@ Setup for different kinds of Tuya lock devices
 import logging
 from base64 import b64encode
 from secrets import randbelow
-from time import time
+from time import monotonic, time
 
 from homeassistant.components.lock import LockEntity, LockEntityFeature
 
@@ -46,6 +46,13 @@ CODE_REPLY_TIMEOUT = 0x03
 CODE_REPLY_OUTOFHOURS = 0x04
 CODE_REPLY_WRONGCODE = 0x05
 CODE_REPLY_DOUBLELOCKED = 0x06
+
+# Locks that only report unlock events (no lock state dp) relatch by
+# themselves, so after an unlock event they are reported unlocked for
+# this many seconds.
+UNLOCK_EVENT_DURATION = 10
+
+_NOT_SEEN = object()
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
@@ -97,17 +104,9 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
         self._init_end(dps_map)
         if self._open_dp and not self._open_dp.readonly:
             self._attr_supported_features = LockEntityFeature.OPEN
-
-    @property
-    def is_locked(self):
-        """Return the a boolean representing whether the lock is locked."""
-        lock = None
-        if self._lock_state_dp:
-            lock = self._lock_state_dp.get_value(self._device)
-        if lock is None and self._lock_dp:
-            lock = self._lock_dp.get_value(self._device)
-        if lock is None:
-            for d in (
+        self._unlock_event_dps = [
+            dp
+            for dp in (
                 self._unlock_card_dp,
                 self._unlock_dynpw_dp,
                 self._unlock_fp_dp,
@@ -121,13 +120,56 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
                 self._unlock_face_dp,
                 self._unlock_multi_dp,
                 self._unlock_ibeacon_dp,
-            ):
-                if d:
-                    if d.get_value(self._device):
-                        lock = False
-                    elif lock is None:
-                        lock = True
+            )
+            if dp
+        ]
+        self._last_unlock_values = {}
+        self._unlocked_at = None
+        self._last_unlocked_by = None
+
+    @property
+    def is_locked(self):
+        """Return the a boolean representing whether the lock is locked."""
+        lock = None
+        if self._lock_state_dp:
+            lock = self._lock_state_dp.get_value(self._device)
+        if lock is None and self._lock_dp:
+            lock = self._lock_dp.get_value(self._device)
+        if lock is None and self._unlock_event_dps:
+            # No lock state available: infer it from recent unlock events.
+            lock = (
+                self._unlocked_at is None
+                or monotonic() - self._unlocked_at >= UNLOCK_EVENT_DURATION
+            )
         return lock
+
+    def on_receive(self, dps, full_poll):
+        """Record new unlock events, used when there is no lock state.
+
+        A status poll can return an unlock dp long after the event, for
+        example from a gateway that caches its sub devices' last values,
+        so on a full poll only a changed value counts as a new unlock.
+        Pushed updates always count, as devices often send the same value
+        (such as a member id) for every unlock.
+        """
+        for dp in self._unlock_event_dps:
+            if dp.id not in dps:
+                continue
+            value = dp.get_value(self._device)
+            previous = self._last_unlock_values.get(dp.id, _NOT_SEEN)
+            self._last_unlock_values[dp.id] = value
+            if not value:
+                continue
+            if full_poll and (previous is _NOT_SEEN or value == previous):
+                continue
+            self._unlocked_at = monotonic()
+            self._last_unlocked_by = self.unlocker_id(dp, self._unlock_sources()[dp])
+            if self.hass:
+                # report the lock relatching, with a margin as timers can
+                # fire slightly early
+                self.hass.loop.call_later(
+                    UNLOCK_EVENT_DURATION + 0.5, self.schedule_update_ha_state
+                )
 
     @property
     def is_open(self):
@@ -155,9 +197,8 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
                 else:
                     return f"{how} #{unlock}"
 
-    @property
-    def changed_by(self):
-        for dp, desc in {
+    def _unlock_sources(self):
+        return {
             self._unlock_app_dp: "App",
             self._unlock_ble_dp: "Bluetooth",
             self._unlock_card_dp: "Card",
@@ -171,7 +212,13 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
             self._unlock_face_dp: "Face",
             self._unlock_multi_dp: "Multifactor",
             self._unlock_ibeacon_dp: "iBeacon",
-        }.items():
+        }
+
+    @property
+    def changed_by(self):
+        if self._last_unlocked_by:
+            return self._last_unlocked_by
+        for dp, desc in self._unlock_sources().items():
             by = self.unlocker_id(dp, desc)
             if by:
                 # clear non-persistent dps immediately on reporting, instead
