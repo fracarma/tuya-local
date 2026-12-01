@@ -3,7 +3,8 @@ Setup for different kinds of Tuya lock devices
 """
 
 import logging
-from base64 import b64encode
+from base64 import b64decode, b64encode
+from binascii import Error as Base64Error
 from secrets import randbelow
 from time import monotonic, time
 
@@ -51,6 +52,12 @@ CODE_REPLY_DOUBLELOCKED = 0x06
 # themselves, so after an unlock event they are reported unlocked for
 # this many seconds.
 UNLOCK_EVENT_DURATION = 10
+# Seconds to show "unlocking" while waiting for such a lock to confirm.
+UNLOCK_CONFIRM_TIMEOUT = 30
+# Some locks confirm a remote unlock immediately with a code_unlock reply,
+# then report the same unlock again as an unlock event several seconds
+# later. Events this soon after a confirmation do not restart the timer.
+UNLOCK_REPORT_DELAY = 20
 
 _NOT_SEEN = object()
 
@@ -126,6 +133,8 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
         self._last_unlock_values = {}
         self._unlocked_at = None
         self._last_unlocked_by = None
+        self._confirmed_at = None
+        self._unlock_requested_at = None
 
     @property
     def is_locked(self):
@@ -135,13 +144,39 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
             lock = self._lock_state_dp.get_value(self._device)
         if lock is None and self._lock_dp:
             lock = self._lock_dp.get_value(self._device)
-        if lock is None and self._unlock_event_dps:
+        if lock is None and self._infers_state:
             # No lock state available: infer it from recent unlock events.
             lock = (
                 self._unlocked_at is None
                 or monotonic() - self._unlocked_at >= UNLOCK_EVENT_DURATION
             )
         return lock
+
+    @property
+    def _infers_state(self):
+        """Whether the state is inferred from unlock events and replies."""
+        return not (self._lock_state_dp or self._lock_dp) and bool(
+            self._unlock_event_dps or self._code_unlock_dp
+        )
+
+    @property
+    def is_unlocking(self):
+        """Return whether an unlock is waiting for the lock to confirm it."""
+        return (
+            self._unlock_requested_at is not None
+            and monotonic() - self._unlock_requested_at < UNLOCK_CONFIRM_TIMEOUT
+        )
+
+    def _schedule_update(self, delay):
+        if self.hass:
+            # with a margin, as timers can fire slightly early
+            self.hass.loop.call_later(delay + 0.5, self.schedule_update_ha_state)
+
+    def _record_unlock(self, unlocked_by):
+        self._unlocked_at = monotonic()
+        self._last_unlocked_by = unlocked_by
+        self._unlock_requested_at = None
+        self._schedule_update(UNLOCK_EVENT_DURATION)
 
     def on_receive(self, dps, full_poll):
         """Record new unlock events, used when there is no lock state.
@@ -152,6 +187,8 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
         Pushed updates always count, as devices often send the same value
         (such as a member id) for every unlock.
         """
+        if not full_poll:
+            self._handle_code_unlock_reply(dps)
         for dp in self._unlock_event_dps:
             if dp.id not in dps:
                 continue
@@ -162,14 +199,44 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
                 continue
             if full_poll and (previous is _NOT_SEEN or value == previous):
                 continue
-            self._unlocked_at = monotonic()
-            self._last_unlocked_by = self.unlocker_id(dp, self._unlock_sources()[dp])
-            if self.hass:
-                # report the lock relatching, with a margin as timers can
-                # fire slightly early
-                self.hass.loop.call_later(
-                    UNLOCK_EVENT_DURATION + 0.5, self.schedule_update_ha_state
-                )
+            unlocked_by = self.unlocker_id(dp, self._unlock_sources()[dp])
+            if (
+                self._confirmed_at is not None
+                and monotonic() - self._confirmed_at < UNLOCK_REPORT_DELAY
+            ):
+                # late report of an unlock that was already confirmed
+                self._confirmed_at = None
+                self._last_unlocked_by = unlocked_by
+                continue
+            self._record_unlock(unlocked_by)
+
+    def _handle_code_unlock_reply(self, dps):
+        """Handle the lock's reply to a code (remote) unlock.
+
+        The reply is a status byte followed by the member id. It arrives as
+        soon as the lock acts on the command, usually well before the
+        lock reports the unlock event.
+        """
+        if not self._code_unlock_dp or self._code_unlock_dp.id not in dps:
+            return
+        try:
+            reply = b64decode(dps[self._code_unlock_dp.id])
+        except Base64Error, TypeError, ValueError:
+            return
+        if len(reply) != 3:
+            return  # not a reply, e.g. an echo of the command
+        status = reply[0]
+        member = int.from_bytes(reply[1:3], "big")
+        if status == CODE_REPLY_SUCCESS:
+            self._confirmed_at = monotonic()
+            self._record_unlock(f"App #{member}")
+        elif self._unlock_requested_at is not None:
+            _LOGGER.warning(
+                "%s lock refused the unlock, reply code %d",
+                self._config.config_id,
+                status,
+            )
+            self._unlock_requested_at = None
 
     @property
     def is_open(self):
@@ -260,6 +327,22 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
 
     async def async_unlock(self, **kwargs):
         """Unlock the lock."""
+        if not self._infers_state:
+            await self._async_send_unlock(**kwargs)
+            return
+        # Show "unlocking" until the lock confirms or the timeout expires.
+        self._unlock_requested_at = monotonic()
+        if self.hass:
+            self.async_write_ha_state()
+        try:
+            await self._async_send_unlock(**kwargs)
+        except BaseException:
+            self._unlock_requested_at = None
+            raise
+        self._schedule_update(UNLOCK_CONFIRM_TIMEOUT)
+
+    async def _async_send_unlock(self, **kwargs):
+        """Send the unlock command."""
         if self._lock_dp and not self._lock_dp.readonly:
             _LOGGER.info("%s unlocking", self._config.config_id)
             await self._lock_dp.async_set_value(self._device, False)

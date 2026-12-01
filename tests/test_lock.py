@@ -13,6 +13,7 @@ from custom_components.tuya_local.const import (
 )
 from custom_components.tuya_local.helpers.device_config import get_config
 from custom_components.tuya_local.lock import (
+    UNLOCK_CONFIRM_TIMEOUT,
     UNLOCK_EVENT_DURATION,
     TuyaLocalLock,
     async_setup_entry,
@@ -174,3 +175,67 @@ def test_lock_state_dp_takes_precedence_over_unlock_events(mocker):
 
     dps["47"] = True
     assert lock.is_locked is False
+
+
+def _make_unlockable_otu_lock(mocker, clock):
+    """Create an O'TU lock that is set up to send unlock commands."""
+    dps = dict(OTU_DPS)
+    lock = _make_lock(mocker, "otu_r1o1_lock", dps)
+    lock._device.async_set_properties = AsyncMock()
+    lock.hass = Mock()
+    lock.async_write_ha_state = Mock()
+    lock.on_receive(dps, True)
+    return lock
+
+
+@pytest.mark.asyncio
+async def test_event_only_lock_unlocking_until_reply_confirms(mocker):
+    """Unlock shows unlocking until the lock replies on code_unlock."""
+    clock = mocker.patch("custom_components.tuya_local.lock.monotonic")
+    clock.return_value = 1000
+    lock = _make_unlockable_otu_lock(mocker, clock)
+
+    await lock.async_unlock()
+    lock._device.async_set_properties.assert_awaited_once()
+    lock.async_write_ha_state.assert_called_once()
+    assert lock.is_unlocking is True
+
+    clock.return_value = 1002
+    lock.on_receive({"61": "AAAB"}, False)  # success, member 1
+    assert lock.is_unlocking is False
+    assert lock.is_locked is False
+    assert lock.changed_by == "App #1"
+
+    # the lock reports the same unlock as an event after relatching
+    clock.return_value = 1002 + UNLOCK_EVENT_DURATION + 2
+    lock.on_receive({"62": 1}, False)
+    assert lock.is_locked is True
+    assert lock.changed_by == "App #1"
+
+
+@pytest.mark.asyncio
+async def test_event_only_lock_unlock_refused(mocker):
+    """A failure reply ends the unlocking state without unlocking."""
+    clock = mocker.patch("custom_components.tuya_local.lock.monotonic")
+    clock.return_value = 1000
+    lock = _make_unlockable_otu_lock(mocker, clock)
+
+    await lock.async_unlock()
+    lock.on_receive({"61": "AQAB"}, False)  # failure, member 1
+    assert lock.is_unlocking is False
+    assert lock.is_locked is True
+
+
+@pytest.mark.asyncio
+async def test_event_only_lock_unlocking_times_out(mocker):
+    """Without a confirmation the unlocking state expires."""
+    clock = mocker.patch("custom_components.tuya_local.lock.monotonic")
+    clock.return_value = 1000
+    lock = _make_unlockable_otu_lock(mocker, clock)
+
+    await lock.async_unlock()
+    assert lock.hass.loop.call_later.call_args.args[0] > UNLOCK_CONFIRM_TIMEOUT
+
+    clock.return_value = 1000 + UNLOCK_CONFIRM_TIMEOUT
+    assert lock.is_unlocking is False
+    assert lock.is_locked is True
