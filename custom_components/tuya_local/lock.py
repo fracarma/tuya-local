@@ -5,11 +5,21 @@ Setup for different kinds of Tuya lock devices
 import logging
 from base64 import b64decode, b64encode
 from binascii import Error as Base64Error
+from functools import partial
 from secrets import randbelow
 from time import monotonic, time
 
 from homeassistant.components.lock import LockEntity, LockEntityFeature
 
+from .const import (
+    CONF_LOCK_AUTO_RELOCK,
+    CONF_LOCK_CONFIRM_TIMEOUT,
+    CONF_LOCK_REPORT_DELAY,
+    CONF_LOCK_UNLOCKED_DURATION,
+    DEFAULT_LOCK_CONFIRM_TIMEOUT,
+    DEFAULT_LOCK_REPORT_DELAY,
+    DEFAULT_LOCK_UNLOCKED_DURATION,
+)
 from .device import TuyaLocalDevice
 from .entity import TuyaLocalEntity
 from .helpers.config import async_tuya_setup_platform
@@ -48,18 +58,36 @@ CODE_REPLY_OUTOFHOURS = 0x04
 CODE_REPLY_WRONGCODE = 0x05
 CODE_REPLY_DOUBLELOCKED = 0x06
 
-# Locks that only report unlock events (no lock state dp) relatch by
-# themselves, so after an unlock event they are reported unlocked for
-# this many seconds.
-UNLOCK_EVENT_DURATION = 10
-# Seconds to show "unlocking" while waiting for such a lock to confirm.
-UNLOCK_CONFIRM_TIMEOUT = 30
-# Some locks confirm a remote unlock immediately with a code_unlock reply,
-# then report the same unlock again as an unlock event several seconds
-# later. Events this soon after a confirmation do not restart the timer.
-UNLOCK_REPORT_DELAY = 20
+UNLOCK_EVENT_DP_NAMES = {
+    "unlock_app",
+    "unlock_ble",
+    "unlock_card",
+    "unlock_dynamic_pwd",
+    "unlock_face",
+    "unlock_fingerprint",
+    "unlock_ibeacon",
+    "unlock_key",
+    "unlock_multi",
+    "unlock_offline_pwd",
+    "unlock_password",
+    "unlock_temp_pwd",
+    "unlock_voice",
+}
 
 _NOT_SEEN = object()
+
+
+def lock_infers_state(config: TuyaEntityConfig):
+    """Whether a lock's state is inferred from unlock events and replies.
+
+    That is the case for locks with no lock or lock_state dp, which only
+    report unlock events and, if remotely unlockable, replies to a code
+    unlock. The lock options in the config flow only apply to them.
+    """
+    names = {dp.name for dp in config.dps()}
+    return not names & {"lock", "lock_state"} and bool(
+        names & (UNLOCK_EVENT_DP_NAMES | {"code_unlock"})
+    )
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
@@ -69,21 +97,46 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
         async_add_entities,
         config,
         "lock",
-        TuyaLocalLock,
+        partial(TuyaLocalLock, options=config),
     )
 
 
 class TuyaLocalLock(TuyaLocalEntity, LockEntity):
     """Representation of a Tuya Wi-Fi connected lock."""
 
-    def __init__(self, device: TuyaLocalDevice, config: TuyaEntityConfig):
+    def __init__(
+        self,
+        device: TuyaLocalDevice,
+        config: TuyaEntityConfig,
+        options: dict | None = None,
+    ):
         """
         Initialise the lock.
         Args:
           device (TuyaLocalDevice): The device API instance.
           config (TuyaEntityConfig): The configuration for this entity.
+          options (dict): The config entry, for the lock options.
         """
         super().__init__()
+        options = options or {}
+        # Locks whose state is inferred from unlock events usually relatch
+        # by themselves: after an unlock they are reported unlocked for
+        # this many seconds, or until locked if auto relock is off.
+        self._auto_relock = options.get(CONF_LOCK_AUTO_RELOCK, True)
+        self._unlocked_duration = options.get(
+            CONF_LOCK_UNLOCKED_DURATION, DEFAULT_LOCK_UNLOCKED_DURATION
+        )
+        # Seconds to show "unlocking" while waiting for the lock to confirm.
+        self._confirm_timeout = options.get(
+            CONF_LOCK_CONFIRM_TIMEOUT, DEFAULT_LOCK_CONFIRM_TIMEOUT
+        )
+        # Some locks confirm a remote unlock immediately with a code_unlock
+        # reply, then report the same unlock again as an unlock event
+        # several seconds later. Events this soon after a confirmation do
+        # not count as a new unlock.
+        self._report_delay = options.get(
+            CONF_LOCK_REPORT_DELAY, DEFAULT_LOCK_REPORT_DELAY
+        )
         dps_map = self._init_begin(device, config)
         self._lock_dp = dps_map.pop("lock", None)
         self._lock_state_dp = dps_map.pop("lock_state", None)
@@ -135,6 +188,10 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
         self._last_unlocked_by = None
         self._confirmed_at = None
         self._unlock_requested_at = None
+        # the code_unlock action awaiting a reply from the lock
+        self._pending_code_action = None
+        self._pending_code_at = None
+        self._infers_state = lock_infers_state(config)
 
     @property
     def is_locked(self):
@@ -146,25 +203,18 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
             lock = self._lock_dp.get_value(self._device)
         if lock is None and self._infers_state:
             # No lock state available: infer it from recent unlock events.
-            lock = (
-                self._unlocked_at is None
-                or monotonic() - self._unlocked_at >= UNLOCK_EVENT_DURATION
+            lock = self._unlocked_at is None or (
+                self._auto_relock
+                and monotonic() - self._unlocked_at >= self._unlocked_duration
             )
         return lock
-
-    @property
-    def _infers_state(self):
-        """Whether the state is inferred from unlock events and replies."""
-        return not (self._lock_state_dp or self._lock_dp) and bool(
-            self._unlock_event_dps or self._code_unlock_dp
-        )
 
     @property
     def is_unlocking(self):
         """Return whether an unlock is waiting for the lock to confirm it."""
         return (
             self._unlock_requested_at is not None
-            and monotonic() - self._unlock_requested_at < UNLOCK_CONFIRM_TIMEOUT
+            and monotonic() - self._unlock_requested_at < self._confirm_timeout
         )
 
     def _schedule_update(self, delay):
@@ -176,7 +226,8 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
         self._unlocked_at = monotonic()
         self._last_unlocked_by = unlocked_by
         self._unlock_requested_at = None
-        self._schedule_update(UNLOCK_EVENT_DURATION)
+        if self._auto_relock:
+            self._schedule_update(self._unlocked_duration)
 
     def on_receive(self, dps, full_poll):
         """Record new unlock events, used when there is no lock state.
@@ -202,7 +253,7 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
             unlocked_by = self.unlocker_id(dp, self._unlock_sources()[dp])
             if (
                 self._confirmed_at is not None
-                and monotonic() - self._confirmed_at < UNLOCK_REPORT_DELAY
+                and monotonic() - self._confirmed_at < self._report_delay
             ):
                 # late report of an unlock that was already confirmed
                 self._confirmed_at = None
@@ -210,12 +261,17 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
                 continue
             self._record_unlock(unlocked_by)
 
+    def _set_pending_code_action(self, action):
+        self._pending_code_action = action
+        self._pending_code_at = monotonic()
+
     def _handle_code_unlock_reply(self, dps):
-        """Handle the lock's reply to a code (remote) unlock.
+        """Handle the lock's reply to a code (remote) unlock or lock.
 
         The reply is a status byte followed by the member id. It arrives as
         soon as the lock acts on the command, usually well before the
-        lock reports the unlock event.
+        lock reports the unlock event. Replies with no command pending
+        come from unlocks through the cloud (the Tuya app).
         """
         if not self._code_unlock_dp or self._code_unlock_dp.id not in dps:
             return
@@ -227,7 +283,23 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
             return  # not a reply, e.g. an echo of the command
         status = reply[0]
         member = int.from_bytes(reply[1:3], "big")
-        if status == CODE_REPLY_SUCCESS:
+        action = self._pending_code_action
+        self._pending_code_action = None
+        if (
+            action is not None
+            and monotonic() - self._pending_code_at > self._confirm_timeout
+        ):
+            action = None  # the command never got a reply
+        if action == CODE_LOCK:
+            if status == CODE_REPLY_SUCCESS:
+                self._unlocked_at = None
+            else:
+                _LOGGER.warning(
+                    "%s lock refused to lock, reply code %d",
+                    self._config.config_id,
+                    status,
+                )
+        elif status == CODE_REPLY_SUCCESS:
             self._confirmed_at = monotonic()
             self._record_unlock(f"App #{member}")
         elif self._unlock_requested_at is not None:
@@ -307,6 +379,7 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
                 CODE_LOCK, member_id=7, code=code, source=CODE_SRC_UNKNOWN
             )
             _LOGGER.info("%s locking with random code", self._config.config_id)
+            self._set_pending_code_action(CODE_LOCK)
             await self._device.async_set_properties(
                 {
                     self._set_code_dp.id: setting,
@@ -321,6 +394,7 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
                 CODE_LOCK, member_id=1, code=code, source=CODE_SRC_UNKNOWN
             )
             _LOGGER.info("%s locking with code", self._config.config_id)
+            self._set_pending_code_action(CODE_LOCK)
             await self._code_unlock_dp.async_set_value(self._device, msg)
         else:
             raise NotImplementedError()
@@ -338,8 +412,9 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
             await self._async_send_unlock(**kwargs)
         except BaseException:
             self._unlock_requested_at = None
+            self._pending_code_action = None
             raise
-        self._schedule_update(UNLOCK_CONFIRM_TIMEOUT)
+        self._schedule_update(self._confirm_timeout)
 
     async def _async_send_unlock(self, **kwargs):
         """Send the unlock command."""
@@ -352,7 +427,8 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
             msg = self.build_code_unlock_msg(
                 CODE_UNLOCK, member_id=7, code=code, source=CODE_SRC_UNKNOWN
             )
-            _LOGGER.info("%s locking with random code", self._config.config_id)
+            _LOGGER.info("%s unlocking with random code", self._config.config_id)
+            self._set_pending_code_action(CODE_UNLOCK)
             await self._device.async_set_properties(
                 {
                     self._set_code_dp.id: setting,
@@ -367,6 +443,7 @@ class TuyaLocalLock(TuyaLocalEntity, LockEntity):
                 CODE_UNLOCK, member_id=1, code=code, source=CODE_SRC_UNKNOWN
             )
             _LOGGER.info("%s unlocking with code", self._config.config_id)
+            self._set_pending_code_action(CODE_UNLOCK)
             await self._code_unlock_dp.async_set_value(self._device, msg)
         elif self._approve_unlock_dp:
             if self._req_unlock_dp and not self._req_unlock_dp.get_value(self._device):

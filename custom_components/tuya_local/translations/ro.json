@@ -95,7 +95,11 @@
                     "host": "Adresă IP sau hostname",
                     "local_key": "Cheie locală",
                     "protocol_version": "Versiunea protocolului (încercați auto dacă nu este cunoscută)",
-                    "poll_only": "Doar interogare (încercați dacă dispozitivul nu funcționează complet)"
+                    "poll_only": "Doar interogare (încercați dacă dispozitivul nu funcționează complet)",
+                    "lock_auto_relock": "Încuietoarea se reblochează singură după deblocare",
+                    "lock_unlocked_duration": "Secunde în care încuietoarea rămâne deblocată înainte de reblocare",
+                    "lock_confirm_timeout": "Secunde de așteptare ca încuietoarea să confirme o deblocare",
+                    "lock_report_delay": "Secunde în care o raportare întârziată a deblocării contează ca aceeași deblocare"
                 }
             }
         },

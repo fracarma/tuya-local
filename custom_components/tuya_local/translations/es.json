@@ -95,7 +95,11 @@
                     "host": "Dirección IP o nombre de host",
                     "local_key": "Clave local (Local key)",
                     "protocol_version": "Versión del protocolo (pruebe automático si no lo sabe)",
-                    "poll_only": "Solo encuesta (pruebe esto si su dispositivo no funciona completamente)"
+                    "poll_only": "Solo encuesta (pruebe esto si su dispositivo no funciona completamente)",
+                    "lock_auto_relock": "La cerradura se vuelve a bloquear sola tras desbloquearse",
+                    "lock_unlocked_duration": "Segundos que la cerradura permanece desbloqueada antes de volver a bloquearse",
+                    "lock_confirm_timeout": "Segundos de espera para que la cerradura confirme un desbloqueo",
+                    "lock_report_delay": "Segundos en los que un aviso de desbloqueo tardío cuenta como el mismo desbloqueo"
                 }
             }
         },

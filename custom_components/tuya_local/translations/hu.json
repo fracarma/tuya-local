@@ -95,7 +95,11 @@
                     "host": "IP cím vagy állomásnév",
                     "local_key": "Helyi kulcs (local_key)",
                     "protocol_version": "Protokol verzió (hagyd auto-n, ha nem tudod)",
-                    "poll_only": "Csak olvasás (próbáld ki ezt, ha az eszköz nem működik rendesen)"
+                    "poll_only": "Csak olvasás (próbáld ki ezt, ha az eszköz nem működik rendesen)",
+                    "lock_auto_relock": "A zár feloldás után magától újra bezár",
+                    "lock_unlocked_duration": "Másodpercek, ameddig a zár nyitva marad az újrazárás előtt",
+                    "lock_confirm_timeout": "Másodpercek, ameddig a zár feloldási visszaigazolására vár",
+                    "lock_report_delay": "Másodpercek, amelyeken belül egy késve érkező feloldási jelzés ugyanannak a feloldásnak számít"
                 }
             }
         },

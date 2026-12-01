@@ -95,7 +95,11 @@
                     "host": "Adres IP lub nazwa hosta",
                     "local_key": "Local key",
                     "protocol_version": "Wersja protokołu (spróbuj auto jeśli nieznana)",
-                    "poll_only": "Poll only (spróbuj jeśli Twoje urządzenie nie działa w pełni)"
+                    "poll_only": "Poll only (spróbuj jeśli Twoje urządzenie nie działa w pełni)",
+                    "lock_auto_relock": "Zamek sam zamyka się ponownie po otwarciu",
+                    "lock_unlocked_duration": "Liczba sekund, przez które zamek pozostaje otwarty przed ponownym zamknięciem",
+                    "lock_confirm_timeout": "Liczba sekund oczekiwania na potwierdzenie otwarcia przez zamek",
+                    "lock_report_delay": "Liczba sekund, w których spóźnione zgłoszenie otwarcia liczy się jako to samo otwarcie"
                 }
             }
         },

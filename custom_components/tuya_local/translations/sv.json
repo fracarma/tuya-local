@@ -95,7 +95,11 @@
                     "host": "IP-adress eller värdnamn",
                     "local_key": "Lokal nyckel",
                     "protocol_version": "Protokollversion (prova auto om okänd)",
-                    "poll_only": "Endast polling (prova detta om din enhet inte fungerar helt)"
+                    "poll_only": "Endast polling (prova detta om din enhet inte fungerar helt)",
+                    "lock_auto_relock": "Låset låser sig självt igen efter upplåsning",
+                    "lock_unlocked_duration": "Sekunder som låset förblir upplåst innan det låser sig igen",
+                    "lock_confirm_timeout": "Sekunder att vänta på att låset bekräftar en upplåsning",
+                    "lock_report_delay": "Sekunder under vilka ett försenat meddelande om upplåsning räknas som samma upplåsning"
                 }
             }
         },

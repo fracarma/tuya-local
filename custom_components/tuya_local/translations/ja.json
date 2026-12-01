@@ -95,7 +95,11 @@
                     "host": "IPアドレスまたはホスト名",
                     "local_key": "ローカルキー",
                     "protocol_version": "プロトコルのバージョン (不明な場合はAutoを試してください)",
-                    "poll_only": "投票のみ (デバイスが動作しない場合)"
+                    "poll_only": "投票のみ (デバイスが動作しない場合)",
+                    "lock_auto_relock": "解錠後に自動で再施錠する",
+                    "lock_unlocked_duration": "再施錠までの解錠状態の秒数",
+                    "lock_confirm_timeout": "錠が解錠を確認するまで待つ秒数",
+                    "lock_report_delay": "遅れて届いた解錠通知を同じ解錠とみなす秒数"
                 }
             }
         },

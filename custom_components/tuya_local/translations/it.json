@@ -95,7 +95,11 @@
                     "host": "Indirizzo IP o hostname",
                     "local_key": "Local key",
                     "protocol_version": "Versione protocollo (prova 'auto' in caso di dubbi)",
-                    "poll_only": "Poll only (prova questa opzione se il dispositivo non funziona correttamente)"
+                    "poll_only": "Poll only (prova questa opzione se il dispositivo non funziona correttamente)",
+                    "lock_auto_relock": "La serratura si richiude da sola dopo lo sblocco",
+                    "lock_unlocked_duration": "Secondi in cui la serratura resta sbloccata prima di richiudersi",
+                    "lock_confirm_timeout": "Secondi di attesa della conferma di sblocco dalla serratura",
+                    "lock_report_delay": "Secondi entro cui una segnalazione di sblocco in ritardo conta come lo stesso sblocco"
                 }
             }
         },

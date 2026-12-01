@@ -22,6 +22,10 @@ from custom_components.tuya_local.const import (
     CONF_DEVICE_CID,
     CONF_DEVICE_ID,
     CONF_LOCAL_KEY,
+    CONF_LOCK_AUTO_RELOCK,
+    CONF_LOCK_CONFIRM_TIMEOUT,
+    CONF_LOCK_REPORT_DELAY,
+    CONF_LOCK_UNLOCKED_DURATION,
     CONF_POLL_ONLY,
     CONF_PROTOCOL_VERSION,
     CONF_TYPE,
@@ -815,6 +819,89 @@ async def test_options_flow_modifies_config(hass, bypass_setup, mocker):
     assert "create_entry" == result["type"]
     assert "" == result["title"]
     assert expected == result["data"]
+
+
+@pytest.mark.asyncio
+async def test_options_flow_lock_options(hass, bypass_setup, mocker):
+    """Locks that infer their state get options for it."""
+    mocker.patch(
+        "custom_components.tuya_local.config_flow.async_test_connection",
+        return_value=mocker.MagicMock(),
+    )
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=13,
+        unique_id="uniqueid",
+        data={
+            CONF_DEVICE_ID: "deviceid",
+            CONF_HOST: "hostname",
+            CONF_LOCAL_KEY: TESTKEY,
+            CONF_NAME: "test",
+            CONF_POLL_ONLY: False,
+            CONF_PROTOCOL_VERSION: 3.4,
+            CONF_TYPE: "otu_r1o1_lock",
+            CONF_DEVICE_CID: "subdeviceid",
+        },
+    )
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    form = await hass.config_entries.options.async_init(config_entry.entry_id)
+    defaults = form["data_schema"](
+        {CONF_HOST: "hostname", CONF_LOCAL_KEY: TESTKEY, CONF_PROTOCOL_VERSION: "3.4"}
+    )
+    assert defaults[CONF_LOCK_AUTO_RELOCK] is True
+    assert defaults[CONF_LOCK_UNLOCKED_DURATION] == 10
+    assert defaults[CONF_LOCK_CONFIRM_TIMEOUT] == 30
+    assert defaults[CONF_LOCK_REPORT_DELAY] == 20
+
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"],
+        user_input={
+            CONF_HOST: "hostname",
+            CONF_LOCAL_KEY: TESTKEY,
+            CONF_POLL_ONLY: False,
+            CONF_PROTOCOL_VERSION: "3.4",
+            CONF_LOCK_AUTO_RELOCK: False,
+            CONF_LOCK_UNLOCKED_DURATION: 15.0,
+            CONF_LOCK_CONFIRM_TIMEOUT: 20.0,
+            CONF_LOCK_REPORT_DELAY: 25.0,
+        },
+    )
+    assert "create_entry" == result["type"]
+    assert result["data"][CONF_LOCK_AUTO_RELOCK] is False
+    assert result["data"][CONF_LOCK_UNLOCKED_DURATION] == 15
+    assert isinstance(result["data"][CONF_LOCK_UNLOCKED_DURATION], int)
+    assert result["data"][CONF_LOCK_CONFIRM_TIMEOUT] == 20
+    assert result["data"][CONF_LOCK_REPORT_DELAY] == 25
+
+
+@pytest.mark.asyncio
+async def test_options_flow_no_lock_options_for_other_devices(hass, bypass_data_fetch):
+    """Devices without such a lock do not get the lock options."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=13,
+        unique_id="uniqueid",
+        data={
+            CONF_DEVICE_ID: "deviceid",
+            CONF_HOST: "hostname",
+            CONF_LOCAL_KEY: TESTKEY,
+            CONF_NAME: "test",
+            CONF_POLL_ONLY: False,
+            CONF_PROTOCOL_VERSION: "auto",
+            CONF_TYPE: "smartplugv1",
+            CONF_DEVICE_CID: "",
+        },
+    )
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    form = await hass.config_entries.options.async_init(config_entry.entry_id)
+    fields = {str(key) for key in form["data_schema"].schema}
+    assert CONF_LOCK_AUTO_RELOCK not in fields
 
 
 @pytest.mark.asyncio

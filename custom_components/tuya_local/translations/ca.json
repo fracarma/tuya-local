@@ -94,7 +94,11 @@
                     "host": "Adreça IP o nom d'amfitrió",
                     "local_key": "Clau local",
                     "protocol_version": "Versió del protocol (intenteu-ho automàticament si no es coneix)",
-                    "poll_only": "Només enquestes (proveu això si el vostre dispositiu no funciona completament)"
+                    "poll_only": "Només enquestes (proveu això si el vostre dispositiu no funciona completament)",
+                    "lock_auto_relock": "El pany es torna a tancar sol després d'obrir-se",
+                    "lock_unlocked_duration": "Segons que el pany roman obert abans de tornar a tancar-se",
+                    "lock_confirm_timeout": "Segons d'espera perquè el pany confirmi una obertura",
+                    "lock_report_delay": "Segons durant els quals un avís d'obertura tardà compta com la mateixa obertura"
                 },
                 "description": "[Seguiu aquestes instruccions per a trobar la vostra clau local.]({device_details_url})"
             }

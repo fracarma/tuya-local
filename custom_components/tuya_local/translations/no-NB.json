@@ -95,7 +95,11 @@
                     "host": "IP addresse eller vertsnavn",
                     "local_key": "Lokal nøkkel",
                     "protocol_version": "Protocol versjon (prøv auto hvis du der usikker)",
-                    "poll_only": "Kun poll (prøv dette hvis enhenten ikke virker ordentlig)"
+                    "poll_only": "Kun poll (prøv dette hvis enhenten ikke virker ordentlig)",
+                    "lock_auto_relock": "Låsen låser seg selv igjen etter opplåsing",
+                    "lock_unlocked_duration": "Sekunder låsen forblir opplåst før den låser seg igjen",
+                    "lock_confirm_timeout": "Sekunder å vente på at låsen bekrefter en opplåsing",
+                    "lock_report_delay": "Sekunder der en forsinket melding om opplåsing regnes som samme opplåsing"
                 }
             }
         },

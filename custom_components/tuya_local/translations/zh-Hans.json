@@ -95,7 +95,11 @@
                     "host": "IP地址或主机名",
                     "local_key": "Local key",
                     "protocol_version": "协议版本（如果不清楚，请选择自动）",
-                    "poll_only": "仅轮询（如果设备无法正常工作，请选择此项）"
+                    "poll_only": "仅轮询（如果设备无法正常工作，请选择此项）",
+                    "lock_auto_relock": "解锁后门锁自动重新上锁",
+                    "lock_unlocked_duration": "门锁重新上锁前保持解锁的秒数",
+                    "lock_confirm_timeout": "等待门锁确认解锁的秒数",
+                    "lock_report_delay": "在此秒数内迟到的解锁报告视为同一次解锁"
                 }
             }
         },

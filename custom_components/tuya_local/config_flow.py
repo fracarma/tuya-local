@@ -14,6 +14,9 @@ from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     QrCodeSelector,
     QrCodeSelectorConfig,
     QrErrorCorrectionLevel,
@@ -30,6 +33,10 @@ from .const import (
     CONF_DEVICE_CID,
     CONF_DEVICE_ID,
     CONF_LOCAL_KEY,
+    CONF_LOCK_AUTO_RELOCK,
+    CONF_LOCK_CONFIRM_TIMEOUT,
+    CONF_LOCK_REPORT_DELAY,
+    CONF_LOCK_UNLOCKED_DURATION,
     CONF_MANUFACTURER,
     CONF_MODEL,
     CONF_POLL_ONLY,
@@ -37,13 +44,23 @@ from .const import (
     CONF_TYPE,
     CONF_USER_CODE,
     DATA_STORE,
+    DEFAULT_LOCK_CONFIRM_TIMEOUT,
+    DEFAULT_LOCK_REPORT_DELAY,
+    DEFAULT_LOCK_UNLOCKED_DURATION,
 )
 from .device import TuyaLocalDevice
 from .helpers.config import get_device_id
 from .helpers.device_config import get_config
 from .helpers.log import log_json
+from .lock import lock_infers_state
 
 _LOGGER = logging.getLogger(__name__)
+# Options in seconds for locks whose state is inferred from unlock events
+LOCK_DURATION_OPTIONS = {
+    CONF_LOCK_UNLOCKED_DURATION: DEFAULT_LOCK_UNLOCKED_DURATION,
+    CONF_LOCK_CONFIRM_TIMEOUT: DEFAULT_LOCK_CONFIRM_TIMEOUT,
+    CONF_LOCK_REPORT_DELAY: DEFAULT_LOCK_REPORT_DELAY,
+}
 DEVICE_DETAILS_URL = (
     "https://github.com/make-all/tuya-local/blob/main/DEVICE_DETAILS.md"
     "#finding-your-device-id-and-local-key"
@@ -625,6 +642,9 @@ class OptionsFlowHandler(OptionsFlow):
             proto = user_input.get(CONF_PROTOCOL_VERSION)
             if proto != "auto":
                 user_input[CONF_PROTOCOL_VERSION] = float(proto)
+            for key in LOCK_DURATION_OPTIONS:
+                if key in user_input:
+                    user_input[key] = int(user_input[key])
             config = {**config, **user_input}
             device = await async_test_connection(config, self.hass)
             if device:
@@ -652,6 +672,26 @@ class OptionsFlowHandler(OptionsFlow):
         )
         if cfg is None:
             return self.async_abort(reason="not_supported")
+
+        if any(e.entity == "lock" and lock_infers_state(e) for e in cfg.all_entities()):
+            schema[
+                vol.Required(
+                    CONF_LOCK_AUTO_RELOCK,
+                    default=config.get(CONF_LOCK_AUTO_RELOCK, True),
+                )
+            ] = bool
+            for key, default in LOCK_DURATION_OPTIONS.items():
+                schema[vol.Required(key, default=config.get(key, default))] = (
+                    NumberSelector(
+                        NumberSelectorConfig(
+                            min=1,
+                            max=600,
+                            step=1,
+                            mode=NumberSelectorMode.BOX,
+                            unit_of_measurement="s",
+                        )
+                    )
+                )
 
         return self.async_show_form(
             step_id="user",

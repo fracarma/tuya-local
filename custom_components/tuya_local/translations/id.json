@@ -95,7 +95,11 @@
                     "host": "Alamat IP atau nama hos",
                     "local_key": "Kunci lokal (local_key)",
                     "protocol_version": "Versi protokol (coba otomatis bila tidak diketahui)",
-                    "poll_only": "Hanya poll (Coba ini bila perangkat Anda tidak berfungsi secara penuh)"
+                    "poll_only": "Hanya poll (Coba ini bila perangkat Anda tidak berfungsi secara penuh)",
+                    "lock_auto_relock": "Kunci mengunci kembali sendiri setelah dibuka",
+                    "lock_unlocked_duration": "Detik kunci tetap terbuka sebelum mengunci kembali",
+                    "lock_confirm_timeout": "Detik menunggu kunci mengonfirmasi pembukaan",
+                    "lock_report_delay": "Detik ketika laporan pembukaan yang terlambat dianggap sebagai pembukaan yang sama"
                 }
             }
         },

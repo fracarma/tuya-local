@@ -95,7 +95,11 @@
                     "host": "IP adresa nebo název hostitele (hostname)",
                     "local_key": "lokální klíč (local_key)",
                     "protocol_version": "Verze protokolu (zkuste auto pokud ji neznáte)",
-                    "poll_only": "Poll only (vyzkoušejte pokud zařízení úplně nefunguje)"
+                    "poll_only": "Poll only (vyzkoušejte pokud zařízení úplně nefunguje)",
+                    "lock_auto_relock": "Zámek se po odemčení sám znovu zamkne",
+                    "lock_unlocked_duration": "Počet sekund, po které zámek zůstane odemčený před opětovným zamčením",
+                    "lock_confirm_timeout": "Počet sekund čekání na potvrzení odemčení zámkem",
+                    "lock_report_delay": "Počet sekund, během nichž se opožděné hlášení odemčení počítá jako stejné odemčení"
                 }
             }
         },

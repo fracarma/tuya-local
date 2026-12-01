@@ -95,7 +95,11 @@
                     "host": "Adresse IP ou Nom d'hote",
                     "local_key": "Local key",
                     "protocol_version": "Version du Protocole (Auto si inconnu)",
-                    "poll_only": "Poll only (essayez ceci si votre appareil ne fonctionne pas complètement)"
+                    "poll_only": "Poll only (essayez ceci si votre appareil ne fonctionne pas complètement)",
+                    "lock_auto_relock": "La serrure se reverrouille seule après le déverrouillage",
+                    "lock_unlocked_duration": "Secondes pendant lesquelles la serrure reste déverrouillée avant de se reverrouiller",
+                    "lock_confirm_timeout": "Secondes d'attente de la confirmation d'un déverrouillage par la serrure",
+                    "lock_report_delay": "Secondes pendant lesquelles un signalement tardif de déverrouillage compte comme le même déverrouillage"
                 }
             }
         },

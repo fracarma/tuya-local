@@ -10,6 +10,14 @@ CONF_MODEL = "model"
 CONF_POLL_ONLY = "poll_only"
 CONF_DEVICE_CID = "device_cid"
 CONF_PROTOCOL_VERSION = "protocol_version"
+# Options for locks whose state is inferred from unlock events
+CONF_LOCK_AUTO_RELOCK = "lock_auto_relock"
+CONF_LOCK_UNLOCKED_DURATION = "lock_unlocked_duration"
+CONF_LOCK_CONFIRM_TIMEOUT = "lock_confirm_timeout"
+CONF_LOCK_REPORT_DELAY = "lock_report_delay"
+DEFAULT_LOCK_UNLOCKED_DURATION = 10
+DEFAULT_LOCK_CONFIRM_TIMEOUT = 30
+DEFAULT_LOCK_REPORT_DELAY = 20
 API_PROTOCOL_VERSIONS = [3.3, 3.1, 3.2, 3.4, 3.5, 3.22, 3.42, 3.52]
 
 CONF_APP_TYPE = "tuya_app_type"

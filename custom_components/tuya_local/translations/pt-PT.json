@@ -95,7 +95,11 @@
                     "host": "Endereço IP ou nome do host",
                     "local_key": "Chave Local",
                     "protocol_version": "Versão do protocolo (experimente auto se não souber)",
-                    "poll_only": "Pesquisar (experimente isto se o seu dispositivo não funcionar totalmente)"
+                    "poll_only": "Pesquisar (experimente isto se o seu dispositivo não funcionar totalmente)",
+                    "lock_auto_relock": "A fechadura volta a trancar sozinha após destrancar",
+                    "lock_unlocked_duration": "Segundos que a fechadura fica destrancada antes de voltar a trancar",
+                    "lock_confirm_timeout": "Segundos de espera para a fechadura confirmar um destrancamento",
+                    "lock_report_delay": "Segundos em que um aviso de destrancamento atrasado conta como o mesmo destrancamento"
                 }
             }
         },

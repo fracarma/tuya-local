@@ -95,7 +95,11 @@
                     "host": "IP-Adresse oder Host-Name",
                     "local_key": "Lokaler Schlüssel",
                     "protocol_version": "Protokollversion (versuchen Sie auto, falls nicht bekannt)",
-                    "poll_only": "Nur Abfrage (versuchen Sie dies, wenn Ihr Gerät nicht vollständig funktioniert)"
+                    "poll_only": "Nur Abfrage (versuchen Sie dies, wenn Ihr Gerät nicht vollständig funktioniert)",
+                    "lock_auto_relock": "Schloss verriegelt nach dem Entriegeln automatisch",
+                    "lock_unlocked_duration": "Sekunden, die das Schloss vor dem erneuten Verriegeln entriegelt bleibt",
+                    "lock_confirm_timeout": "Sekunden, die auf die Bestätigung einer Entriegelung durch das Schloss gewartet wird",
+                    "lock_report_delay": "Sekunden, in denen eine verspätete Entriegelungsmeldung als dieselbe Entriegelung gilt"
                 }
             }
         },

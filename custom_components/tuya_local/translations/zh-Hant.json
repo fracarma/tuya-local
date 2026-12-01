@@ -95,7 +95,11 @@
                     "host": "IP位址或主機名",
                     "local_key": "Local key",
                     "protocol_version": "協議版本（如果不清楚，請選擇自動）",
-                    "poll_only": "僅輪詢（如果設備無法正常運作，請選擇此項）"
+                    "poll_only": "僅輪詢（如果設備無法正常運作，請選擇此項）",
+                    "lock_auto_relock": "解鎖後門鎖自動重新上鎖",
+                    "lock_unlocked_duration": "門鎖重新上鎖前保持解鎖的秒數",
+                    "lock_confirm_timeout": "等待門鎖確認解鎖的秒數",
+                    "lock_report_delay": "在此秒數內遲到的解鎖報告視為同一次解鎖"
                 }
             }
         },
