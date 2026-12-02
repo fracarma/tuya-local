@@ -1165,6 +1165,7 @@ recommendation, some of these locks are INSECURE, use at your own risk.
 - Hornbill Y4 Smart lock
 - Lucking HF06 smart lock
 - NovaDigital SL-06 smart lock
+- O'TU R1O1 smart lock
 - Orion Grid Connect smart fingerprint entrance lock
 - Orion Grid Connect smart lock
 - Sboard III mini Weigand access control interface
